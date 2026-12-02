@@ -178,6 +178,20 @@ def test_long_description_is_truncated_to_512_bytes():
     assert len(stored.encode("utf-8")) <= MAX_DESCRIPTION_BYTES
 
 
+def test_lone_surrogate_in_description_does_not_break_save():
+    from hydradb_crewai.storage import build_save_metadata
+
+    meta = build_save_metadata({"description": "deploy \ud800 plan"})
+    assert meta["crew_description"].encode("utf-8") == b"deploy ? plan"
+
+
+def test_crewai_below_1_0_error_does_not_mention_1_10(monkeypatch):
+    with pytest.raises(ImportError) as err:
+        _import_storage_with(monkeypatch, "0.130.0")
+    assert "0.130.0" in str(err.value)
+    assert "removed" not in str(err.value)
+
+
 def test_missing_crewai_error_says_how_to_install(monkeypatch):
     with pytest.raises(ImportError, match=r"crewai is not installed.*>=1\.0,<1\.10"):
         _import_storage_with(monkeypatch, None)

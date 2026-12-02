@@ -13,7 +13,7 @@ recall relevant history on each task and save their outputs to
 | | Supported |
 |---|---|
 | CrewAI | **1.0 to 1.9.x** (`crewai>=1.0,<1.10`) |
-| Python | 3.10 to 3.13 |
+| Python | 3.10 to 3.13 (CrewAI does not install on Python 3.14) |
 
 This plugin uses CrewAI's `ExternalMemory` and its `Storage` interface
 (`crewai.memory.storage.interface.Storage`). CrewAI **1.10.0 removed both**.

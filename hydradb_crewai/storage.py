@@ -42,13 +42,17 @@ def _crewai_import_error(exc: ImportError) -> ImportError:
             f"crewai {found} is installed, but crewai.memory.storage.interface "
             f"could not be imported: {exc}"
         )
-    return ImportError(
+    message = (
         f"crewai-hydradb supports crewai{SUPPORTED_CREWAI} only, but crewai "
-        f"{found} is installed. CrewAI 1.10.0 removed ExternalMemory and the "
-        f"Storage interface that this plugin uses. Install a supported version "
-        f'with: pip install "crewai{SUPPORTED_CREWAI}". On CrewAI 1.10 or later, '
-        f"use HydraDB over MCP instead."
+        f"{found} is installed. Install a supported version with: "
+        f'pip install "crewai{SUPPORTED_CREWAI}".'
     )
+    if major_minor >= (1, 10):
+        message += (
+            " CrewAI 1.10.0 removed ExternalMemory and the Storage interface that "
+            "this plugin uses. On CrewAI 1.10 or later, use HydraDB over MCP instead."
+        )
+    return ImportError(message)
 
 
 try:
@@ -100,7 +104,8 @@ def build_save_metadata(metadata: dict[str, Any] | None) -> dict[str, Any]:
     description = (metadata or {}).get("description")
     if description is None or description == "":
         return meta
-    description = str(description)
+    # Replace lone surrogates, which cannot be encoded as UTF-8.
+    description = str(description).encode("utf-8", "replace").decode("utf-8")
     budget = MAX_DESCRIPTION_BYTES
     while budget > 0:
         meta["crew_description"] = _truncate_utf8(description, budget)
@@ -165,7 +170,7 @@ class HydraDBStorage(_BaseStorage):
             raise
 
     async def asave(self, value: Any, metadata: dict[str, Any] | None = None) -> None:
-        """Async ``save``. CrewAI calls it from ``Crew.akickoff()``."""
+        """Async ``save``. CrewAI's ``ExternalMemory.asave`` calls it."""
         await asyncio.to_thread(self.save, value, metadata)
 
     def search(
