@@ -5,31 +5,43 @@
 # crewai-hydradb
 
 HydraDB as external memory for [CrewAI](https://crewai.com) agents. Your crews
-recall relevant history on each task and persist their outputs into
+recall relevant history on each task and save their outputs to
 [HydraDB](https://hydradb.com), so memory survives across runs.
+
+## Supported versions
+
+| | Supported |
+|---|---|
+| CrewAI | **1.0 to 1.9.x** (`crewai>=1.0,<1.10`) |
+| Python | 3.10 to 3.13 |
+
+This plugin uses CrewAI's `ExternalMemory` and its `Storage` interface
+(`crewai.memory.storage.interface.Storage`). CrewAI **1.10.0 removed both**.
+On CrewAI 1.10 or later, the plugin does not work. Use HydraDB over MCP
+instead ([hydra-db/hydradb-mcp](https://github.com/hydra-db/hydradb-mcp)).
+
+If you import the plugin with an unsupported CrewAI version, you get an
+`ImportError` that names the installed version and the supported range.
 
 ## Install
 
+Use a new virtual environment:
+
 ```bash
-pip install crewai-hydradb   # once published; for local dev: pip install -e .
+pip install crewai-hydradb
 ```
+
+`crewai>=1.0,<1.10` is a dependency of this package, so this command also
+installs a supported CrewAI.
+
+If your environment already has CrewAI 1.10 or later, pip downgrades CrewAI to
+1.9.x. Other CrewAI packages in that environment (for example `crewai-core`)
+stay at their version and can conflict. For this reason, use a new virtual
+environment.
 
 ## Prerequisites
 
-- Python >= 3.10
-- A HydraDB account: API key + tenant ID ([hydradb.com](https://hydradb.com))
-- `crewai >= 1.0, < 1.11`
-
-## CrewAI version compatibility
-
-This integration implements CrewAI's `Storage` interface
-(`crewai.memory.storage.interface.Storage`) wired via `ExternalMemory`, which
-exists in CrewAI **1.0-1.10** (verified present in 1.5, removed in 1.11).
-CrewAI **1.11+** restructured memory around a new embedding-based
-`StorageBackend` protocol that expects the backend to store and search raw
-embedding vectors - a poor fit for HydraDB's text-query recall. On 1.11+, use
-HydraDB over MCP instead (`hydra-db/hydradb-mcp`), which exposes HydraDB's own
-retrieval without a vector-store contract.
+- A HydraDB API key and a database ([hydradb.com](https://hydradb.com)).
 
 ## Quick start
 
@@ -38,7 +50,7 @@ from crewai import Crew
 from crewai.memory.external.external_memory import ExternalMemory
 from hydradb_crewai import HydraDBClient, HydraDBStorage
 
-client = HydraDBClient(api_key="sk_live_...", tenant_id="your-tenant")
+client = HydraDBClient(api_key="sk_live_...", tenant_id="your-database")
 
 crew = Crew(
     agents=[...],
@@ -48,23 +60,52 @@ crew = Crew(
 crew.kickoff()
 ```
 
-## Notes
+`tenant_id` is the name of your HydraDB database.
 
-- **Public API only.** `save` writes via the public knowledge path
-  (`app_knowledge` → `/context/ingest`); `search` uses `POST /query`. The
-  memory-family write route is not publicly exposed, so outputs are stored as
-  knowledge (default `kind="knowledge"`).
+`Crew.kickoff_async()` and `Crew.akickoff()` also recall from HydraDB.
+`HydraDBStorage` has async `asearch` and `asave` methods for CrewAI versions
+that call them.
+
+## What is stored
+
+After each task, CrewAI calls `save` with the task output. The plugin stores:
+
+| Field | Value |
+|---|---|
+| Text | The task output, as CrewAI gives it |
+| Metadata `source` | `"crewai"` |
+| Metadata `crew_description` | The task description, cut to 512 bytes (UTF-8) |
+
+The plugin does **not** store the chat that CrewAI also sends (`messages`:
+the system prompt, the task prompt, recalled memories and the agent turns).
+Other metadata keys are not stored either. The total metadata is always
+1024 bytes or less, which is the HydraDB limit.
+
+The plugin writes through the public knowledge path (`app_knowledge` on
+`POST /context/ingest`) and recalls with `POST /query` (default
+`kind="knowledge"`).
+
+## When a save fails
+
+CrewAI catches errors from `save` and shows them only when the agent has
+`verbose=True`. The crew then finishes as if the save worked.
+
+For this reason, the plugin also logs a warning on the `hydradb_crewai`
+logger, then raises the error again:
+
+```
+HydraDB save failed; this CrewAI output was NOT stored: HydraDBError: ...
+```
+
+With no logging configuration, Python prints this warning to stderr. To
+send it somewhere else, configure the `hydradb_crewai` logger.
 
 ## How it works
 
-CrewAI's `ExternalMemory` delegates to a `Storage` implementation:
-
 | CrewAI call | HydraDB |
 |---|---|
-| `save(value, metadata)` - after a task completes | ingest as HydraDB knowledge (`app_knowledge`) |
-| `search(query, limit, score_threshold)` - before a task | hybrid recall from HydraDB |
-
-This mirrors the pattern used by Mem0, Honcho, and Hindsight.
+| `save(value, metadata)` / `asave`, after a task | ingest as HydraDB knowledge |
+| `search(query, limit, score_threshold)` / `asearch`, before a task | recall from HydraDB |
 
 ## Test
 
