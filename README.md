@@ -26,6 +26,9 @@ The Python client uses Node to run the SDK; it does not download dependencies at
 
 ## Prerequisites
 
+This plugin uses CrewAI's `ExternalMemory` interface. Install CrewAI 1.0–1.9
+with the `crewai-hydradb[crewai]` extra; CrewAI 1.10 removed that interface.
+
 - Python >= 3.10
 - A HydraDB account: API key + tenant ID ([hydradb.com](https://hydradb.com))
 - `crewai >= 1.0, < 1.11`
