@@ -158,6 +158,16 @@ def test_build_save_metadata_never_exceeds_cap(description):
     meta.get("crew_description", "").encode("utf-8")
 
 
+@pytest.mark.parametrize("filler", ["\x01", '"', "\u2028", "🙂"])
+def test_escaped_description_is_shortened_not_dropped(filler):
+    from hydradb_crewai.storage import build_save_metadata
+
+    meta = build_save_metadata({"description": "Deploy billing " + filler * 600})
+    assert _server_size(meta) <= SERVER_CAP
+    assert meta["crew_description"].startswith("Deploy billing ")
+    assert meta["crew_description"].endswith("...")
+
+
 def test_build_save_metadata_keeps_short_description_and_drops_other_keys():
     from hydradb_crewai.storage import build_save_metadata
 

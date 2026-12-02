@@ -106,14 +106,25 @@ def build_save_metadata(metadata: dict[str, Any] | None) -> dict[str, Any]:
         return meta
     # Replace lone surrogates, which cannot be encoded as UTF-8.
     description = str(description).encode("utf-8", "replace").decode("utf-8")
-    budget = MAX_DESCRIPTION_BYTES
-    while budget > 0:
-        meta["crew_description"] = _truncate_utf8(description, budget)
-        overflow = _metadata_size(meta) - MAX_METADATA_BYTES
-        if overflow <= 0:
-            return meta
-        budget -= overflow
-    meta.pop("crew_description", None)
+
+
+    def fits(max_bytes: int) -> bool:
+        cut = _truncate_utf8(description, max_bytes)
+        return _metadata_size({**meta, "crew_description": cut}) <= MAX_METADATA_BYTES
+
+    # JSON escapes can make the description larger than its UTF-8 bytes (a
+    # control character becomes 6 bytes), so search for the longest prefix that
+    # fits instead of guessing from the overflow.
+    low, high = 0, MAX_DESCRIPTION_BYTES
+    while low < high:
+        mid = (low + high + 1) // 2
+        if fits(mid):
+            low = mid
+        else:
+            high = mid - 1
+    cut = _truncate_utf8(description, low)
+    if cut:
+        meta["crew_description"] = cut
     return meta
 
 
