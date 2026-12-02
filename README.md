@@ -14,6 +14,16 @@ recall relevant history on each task and persist their outputs into
 pip install crewai-hydradb   # once published; for local dev: pip install -e .
 ```
 
+Install Node.js 22 or later, then install the pinned TypeScript SDK once per user.
+The three Python integrations can share this SDK install:
+
+```bash
+npm install --prefix "$HOME/.hydradb/python-plugins" --save-exact @hydradb/sdk@2.1.8
+```
+
+Version 2.1.8 keeps support for the split-layout `app_knowledge` ingest field.
+The Python client uses Node to run the SDK; it does not download dependencies at runtime.
+
 ## Prerequisites
 
 - Python >= 3.10
@@ -54,6 +64,7 @@ crew.kickoff()
   (`app_knowledge` → `/context/ingest`); `search` uses `POST /query`. The
   memory-family write route is not publicly exposed, so outputs are stored as
   knowledge (default `kind="knowledge"`).
+- The client no longer takes a `requests.Session`; `base_url` and `timeout` still work.
 
 ## How it works
 
@@ -67,6 +78,8 @@ CrewAI's `ExternalMemory` delegates to a `Storage` implementation:
 This mirrors the pattern used by Mem0, Honcho, and Hindsight.
 
 ## Test
+
+Install the SDK as described above before running the loopback tests.
 
 ```bash
 pip install -e ".[test]"
