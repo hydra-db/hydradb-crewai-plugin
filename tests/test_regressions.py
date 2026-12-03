@@ -1,7 +1,8 @@
 """Regression tests: oversized save metadata, silent save errors, wrong CrewAI
 version, and missing async methods.
 
-The first four tests fail on 0.1.2 and pass from 0.2.0.
+The four tests in the first group and test_network_error_is_logged_and_raised
+fail before 0.2.0 (also on the SDK bridge client) and pass from 0.2.0.
 """
 
 import asyncio
@@ -11,18 +12,18 @@ import json
 import logging
 import sys
 
+import socket
+
 import pytest
-import responses
 
 from hydradb_crewai import HydraDBClient, HydraDBError, HydraDBStorage
 
-BASE = "https://api.hydradb.com"
 SERVER_CAP = 1024  # the server's limit for item metadata (compact JSON bytes)
 OK = {"success": True, "data": {"success_count": 1}, "error": None}
 
 
-def _storage():
-    return HydraDBStorage(HydraDBClient(api_key="k", tenant_id="db"))
+def _storage(base_url, api_key="k"):
+    return HydraDBStorage(HydraDBClient(api_key=api_key, tenant_id="db", base_url=base_url))
 
 
 def _server_size(meta):
@@ -75,30 +76,26 @@ def _import_storage_with(monkeypatch, crewai_version):
 # --- The four regression tests ---------------------------------------------
 
 
-@responses.activate
-def test_save_metadata_fits_server_cap(sent_item):
-    responses.add(responses.POST, f"{BASE}/context/ingest", json=OK, status=200)
-    _storage().save("the task output", metadata=_crewai_save_metadata())
-    meta = sent_item(responses.calls[0])["additional_metadata"]
+def test_save_metadata_fits_server_cap(httpserver, sent_item):
+    httpserver.expect_request("/context/ingest", method="POST").respond_with_json(OK)
+    _storage(httpserver.url_for("")).save("the task output", metadata=_crewai_save_metadata())
+    meta = sent_item(httpserver.log[0][0])["additional_metadata"]
     assert _server_size(meta) <= SERVER_CAP, f"{_server_size(meta)} bytes > {SERVER_CAP}"
     assert "messages" not in meta
 
 
-@responses.activate
-def test_save_failure_is_logged_and_raised(caplog):
-    responses.add(
-        responses.POST,
-        f"{BASE}/context/ingest",
-        status=400,
-        json={
+def test_save_failure_is_logged_and_raised(httpserver, caplog):
+    httpserver.expect_request("/context/ingest", method="POST").respond_with_json(
+        {
             "success": False,
             "data": None,
             "error": {"code": "INVALID_INPUT", "message": "document_metadata is too large"},
         },
+        status=400,
     )
     with caplog.at_level(logging.WARNING, logger="hydradb_crewai"):
         with pytest.raises(HydraDBError):
-            _storage().save("out", metadata={"description": "d"})
+            _storage(httpserver.url_for("")).save("out", metadata={"description": "d"})
     warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
     assert any("HydraDB save failed" in r.getMessage() for r in warnings)
     assert any("document_metadata is too large" in r.getMessage() for r in warnings)
@@ -115,22 +112,18 @@ def test_wrong_crewai_version_fails_fast(monkeypatch):
     assert "MCP" in message
 
 
-@responses.activate
-def test_async_interface_exists():
+def test_async_interface_exists(httpserver):
     """Crew.akickoff() calls storage.asearch()/asave(); if they are missing,
     CrewAI swallows the AttributeError and recall is lost."""
-    responses.add(
-        responses.POST,
-        f"{BASE}/query",
-        json={"success": True, "data": {"chunks": [{"chunk_content": "hit", "score": 0.9}]}},
-        status=200,
+    httpserver.expect_request("/query", method="POST").respond_with_json(
+        {"success": True, "data": {"chunks": [{"chunk_content": "hit", "score": 0.9}]}}
     )
-    responses.add(responses.POST, f"{BASE}/context/ingest", json=OK, status=200)
-    storage = _storage()
+    httpserver.expect_request("/context/ingest", method="POST").respond_with_json(OK)
+    storage = _storage(httpserver.url_for(""))
     results = asyncio.run(storage.asearch("q", limit=3, score_threshold=0.35))
     assert [r["content"] for r in results] == ["hit"]
     asyncio.run(storage.asave("out", {"description": "d"}))
-    assert [c.request.url for c in responses.calls] == [f"{BASE}/query", f"{BASE}/context/ingest"]
+    assert [req.path for req, _ in httpserver.log] == ["/query", "/context/ingest"]
 
 
 # --- Edge cases of the fix ---------------------------------------------------
@@ -212,18 +205,19 @@ def test_supported_crewai_that_fails_to_import_shows_the_real_cause(monkeypatch)
         _import_storage_with(monkeypatch, "1.9.3")
 
 
-@responses.activate
-def test_network_error_is_logged_and_raised(caplog):
-    import requests
+def _closed_port_url():
+    """A loopback URL where nothing listens, so the connection is refused."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    return f"http://127.0.0.1:{port}"
 
-    responses.add(
-        responses.POST,
-        f"{BASE}/context/ingest",
-        body=requests.ConnectionError("connection refused"),
-    )
+
+def test_network_error_is_logged_and_raised(caplog):
+    key = "sk_test_never_logged_123"
     with caplog.at_level(logging.WARNING, logger="hydradb_crewai"):
-        with pytest.raises(requests.ConnectionError):
-            _storage().save("out")
-    assert any("ConnectionError" in r.getMessage() for r in caplog.records)
+        with pytest.raises(HydraDBError):
+            _storage(_closed_port_url(), api_key=key).save("out")
+    assert any("HydraDB save failed" in r.getMessage() for r in caplog.records)
     # The API key never appears in the warning.
-    assert not any("Bearer" in r.getMessage() for r in caplog.records)
+    assert not any(key in r.getMessage() or "Bearer" in r.getMessage() for r in caplog.records)

@@ -39,8 +39,20 @@ If your environment already has CrewAI 1.10 or later, pip downgrades CrewAI to
 stay at their version and can conflict. For this reason, use a new virtual
 environment.
 
+The plugin calls HydraDB through the HydraDB TypeScript SDK. Install Node.js 22
+or later, then install the pinned SDK once per user. The three Python
+integrations can share this SDK install:
+
+```bash
+npm install --prefix "$HOME/.hydradb/python-plugins" --save-exact @hydradb/sdk@2.1.8
+```
+
+Version 2.1.8 keeps support for the split-layout `app_knowledge` ingest field.
+The Python client uses Node to run the SDK; it does not download dependencies at runtime.
+
 ## Prerequisites
 
+- Node.js 22 or later, and `@hydradb/sdk@2.1.8` installed as shown above.
 - A HydraDB API key and a database ([hydradb.com](https://hydradb.com)).
 
 ## Quick start
@@ -83,7 +95,9 @@ Other metadata keys are not stored either. The total metadata is always
 
 The plugin writes through the public knowledge path (`app_knowledge` on
 `POST /context/ingest`) and recalls with `POST /query` (default
-`kind="knowledge"`).
+`kind="knowledge"`). Both calls go through the HydraDB TypeScript SDK.
+`HydraDBClient` no longer takes a `requests.Session`; `base_url` and `timeout`
+still work.
 
 ## When a save fails
 
@@ -108,6 +122,8 @@ send it somewhere else, configure the `hydradb_crewai` logger.
 | `search(query, limit, score_threshold)` / `asearch`, before a task | recall from HydraDB |
 
 ## Test
+
+Install the SDK as described above before running the loopback tests.
 
 ```bash
 pip install -e ".[test]"

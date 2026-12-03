@@ -1,25 +1,18 @@
-"""Offline tests for the HydraDB CrewAI storage (no network needed)."""
+"""Offline tests for the HydraDB CrewAI storage (loopback HTTP, no network needed)."""
 
 import json
 
-import responses
-
 from hydradb_crewai import HydraDBClient, HydraDBStorage
 
-BASE = "https://api.hydradb.com"
 
-
-def _storage():
-    client = HydraDBClient(api_key="k", tenant_id="test_beam", sub_tenant_id="")
+def _storage(httpserver):
+    client = HydraDBClient(api_key="k", tenant_id="test_beam", sub_tenant_id="team", base_url=httpserver.url_for(""))
     return HydraDBStorage(client)
 
 
-@responses.activate
-def test_search_maps_chunks_and_filters_by_score():
-    responses.add(
-        responses.POST,
-        f"{BASE}/query",
-        json={
+def test_search_maps_chunks_and_filters_by_score(httpserver):
+    httpserver.expect_request("/query", method="POST").respond_with_json(
+        {
             "success": True,
             "data": {
                 "chunks": [
@@ -31,47 +24,41 @@ def test_search_maps_chunks_and_filters_by_score():
         },
         status=200,
     )
-    results = _storage().search("q", limit=5, score_threshold=0.35)
+    results = _storage(httpserver).search("q", limit=5, score_threshold=0.35)
     assert len(results) == 1
     assert results[0]["content"] == "keep me"
     assert results[0]["context"] == "keep me"
     assert results[0]["metadata"]["id"] == "a"
 
-    sent = json.loads(responses.calls[0].request.body)
+    sent = json.loads(httpserver.log[0][0].get_data())
     assert "kind" not in sent
     assert sent["type"] in ("memory", "knowledge")
 
 
-@responses.activate
-def test_save_ingests_as_knowledge():
-    responses.add(
-        responses.POST,
-        f"{BASE}/context/ingest",
-        json={"success": True, "data": {"success_count": 1}, "error": None},
+def test_save_ingests_as_knowledge(httpserver):
+    httpserver.expect_request("/context/ingest", method="POST").respond_with_json(
+        {"success": True, "data": {"success_count": 1}, "error": None},
         status=200,
     )
-    _storage().save("task output", metadata={"agent": "researcher"})
-    body = responses.calls[0].request.body
+    _storage(httpserver).save("task output", metadata={"agent": "researcher"})
+    body = httpserver.log[0][0].get_data()
     assert b"app_knowledge" in body
     assert b"memories" not in body
     assert b"test_beam" in body
 
 
-@responses.activate
-def test_save_sanitizes_reserved_and_nested_metadata(sent_item):
+def test_save_sanitizes_reserved_and_nested_metadata(httpserver, sent_item):
     """A CrewAI save must send only small, flat metadata.
 
     CrewAI passes the reserved key ``description`` and the nested chat
     ``messages``. The description is renamed to ``crew_description``; the chat
     and every other key are dropped, so nothing nested is sent.
     """
-    responses.add(
-        responses.POST,
-        f"{BASE}/context/ingest",
-        json={"success": True, "data": {"success_count": 1}, "error": None},
+    httpserver.expect_request("/context/ingest", method="POST").respond_with_json(
+        {"success": True, "data": {"success_count": 1}, "error": None},
         status=200,
     )
-    _storage().save(
+    _storage(httpserver).save(
         "task output",
         metadata={
             "description": "a reserved key",
@@ -80,7 +67,7 @@ def test_save_sanitizes_reserved_and_nested_metadata(sent_item):
             "skip": None,
         },
     )
-    assert sent_item(responses.calls[0])["additional_metadata"] == {
+    assert sent_item(httpserver.log[0][0])["additional_metadata"] == {
         "source": "crewai",
         "crew_description": "a reserved key",
     }

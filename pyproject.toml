@@ -23,12 +23,13 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 # CrewAI 1.10.0 removed ExternalMemory and the Storage interface this plugin uses.
-dependencies = ["requests>=2.28", "crewai>=1.0,<1.10"]
+# HydraDB calls go through the HydraDB TypeScript SDK (Node.js 22+, see README).
+dependencies = ["crewai>=1.0,<1.10"]
 
 [project.optional-dependencies]
 # Kept so that existing `crewai-hydradb[crewai]` install lines still work.
 crewai = ["crewai>=1.0,<1.10"]
-test = ["pytest>=7", "responses>=0.24"]
+test = ["pytest>=7", "pytest-httpserver>=1.1"]
 
 [project.urls]
 Homepage = "https://hydradb.com"
