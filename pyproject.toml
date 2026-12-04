@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "crewai-hydradb"
-version = "0.1.2"
+version = "0.2.0"
 description = "HydraDB external-memory storage for CrewAI agents."
 readme = "README.md"
 license = "Apache-2.0"
@@ -16,17 +16,26 @@ classifiers = [
   "Intended Audience :: Developers",
   "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
+# CrewAI 1.10.0 removed ExternalMemory and the Storage interface this plugin uses.
+# HydraDB calls go through the HydraDB TypeScript SDK (Node.js 22+, see README).
+dependencies = ["crewai>=1.0,<1.10"]
 
 [project.optional-dependencies]
+# Kept so that existing `crewai-hydradb[crewai]` install lines still work.
 crewai = ["crewai>=1.0,<1.10"]
 test = ["pytest>=7", "pytest-httpserver>=1.1"]
 
 [project.urls]
 Homepage = "https://hydradb.com"
-Documentation = "https://docs.hydradb.com/"
-Repository = "https://github.com/hydra-db/hydradb-crewai"
+Documentation = "https://docs.hydradb.com/plugins/crewai"
+Repository = "https://github.com/hydra-db/hydradb-crewai-plugin"
+Issues = "https://github.com/hydra-db/hydradb-crewai-plugin/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["hydradb_crewai"]

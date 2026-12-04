@@ -1,4 +1,4 @@
-"""Offline tests for the HydraDB CrewAI storage (loopback HTTP, no CrewAI needed)."""
+"""Offline tests for the HydraDB CrewAI storage (loopback HTTP, no network needed)."""
 
 import json
 
@@ -47,8 +47,13 @@ def test_save_ingests_as_knowledge(httpserver):
     assert b"test_beam" in body
 
 
-def test_save_sanitizes_reserved_and_nested_metadata(httpserver):
-    """A CrewAI save carrying a reserved key and nested value must not be rejected."""
+def test_save_sanitizes_reserved_and_nested_metadata(httpserver, sent_item):
+    """A CrewAI save must send only small, flat metadata.
+
+    CrewAI passes the reserved key ``description`` and the nested chat
+    ``messages``. The description is renamed to ``crew_description``; the chat
+    and every other key are dropped, so nothing nested is sent.
+    """
     httpserver.expect_request("/context/ingest", method="POST").respond_with_json(
         {"success": True, "data": {"success_count": 1}, "error": None},
         status=200,
@@ -62,13 +67,10 @@ def test_save_sanitizes_reserved_and_nested_metadata(httpserver):
             "skip": None,
         },
     )
-    body = httpserver.log[0][0].get_data()
-    # free-form fields go to additional_metadata, reserved key is renamed, and
-    # the nested value is flattened to a JSON string rather than sent raw.
-    assert b"additional_metadata" in body
-    assert b"crew_description" in body
-    assert b'\\"role\\": \\"user\\"' in body or b'role' in body
-    assert b'"description"' not in body
+    assert sent_item(httpserver.log[0][0])["additional_metadata"] == {
+        "source": "crewai",
+        "crew_description": "a reserved key",
+    }
 
 
 def test_extract_text_unwraps_envelope_with_trailing_context():
