@@ -59,8 +59,8 @@ class HydraDBClient:
         if not database:
             raise ValueError("database (tenant_id) is required")
         self.api_key = api_key
-        self.database = self.tenant_id = database
-        self.collection = self.sub_tenant_id = collection or sub_tenant_id
+        self.database = database
+        self.collection = collection or sub_tenant_id
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self._node = shutil.which("node")
@@ -76,6 +76,24 @@ class HydraDBClient:
                 'Install the HydraDB TypeScript SDK with '
                 f'npm install --prefix "$HOME/.hydradb/python-plugins" --save-exact @hydradb/sdk@{_SDK_VERSION}'
             )
+
+    # Old attribute names, kept for callers of 0.1.x. They read and write
+    # database and collection, so every request uses one scope.
+    @property
+    def tenant_id(self) -> str:
+        return self.database
+
+    @tenant_id.setter
+    def tenant_id(self, value: str) -> None:
+        self.database = value
+
+    @property
+    def sub_tenant_id(self) -> str:
+        return self.collection
+
+    @sub_tenant_id.setter
+    def sub_tenant_id(self, value: str) -> None:
+        self.collection = value
 
     def _call(self, operation: str, **request: Any) -> dict[str, Any]:
         payload = {
@@ -139,8 +157,8 @@ class HydraDBClient:
         """
         return self._call(
             "ingest",
-            database=self.tenant_id,
-            collection=self.sub_tenant_id or None,
+            database=self.database,
+            collection=self.collection or None,
             type="knowledge",
             appKnowledge=json.dumps(list(items)),
         )

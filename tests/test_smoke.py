@@ -121,3 +121,18 @@ def test_old_and_new_names_are_aliases():
         HydraDBClient(api_key="k", tenant_id="a", database="b")
     with pytest.raises(ValueError):
         HydraDBClient(api_key="k")
+
+
+def test_old_attribute_names_change_the_scope_of_every_request(httpserver):
+    ok = {"success": True, "data": {"chunks": [], "deleted_count": 0, "results": []}, "error": None}
+    for path, method in (("/query", "POST"), ("/context", "DELETE")):
+        httpserver.expect_request(path, method=method).respond_with_json(ok, status=200)
+    client = HydraDBClient(api_key="k", database="db1", collection="team", base_url=httpserver.url_for(""))
+    client.tenant_id = "db2"
+    client.sub_tenant_id = "other"
+    assert (client.database, client.collection) == ("db2", "other")
+    client.query("q")
+    client.delete(["a"])
+    for request, _ in httpserver.log:
+        body = request.get_json()
+        assert (body.get("database"), body.get("collection")) == ("db2", "other")
