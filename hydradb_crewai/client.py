@@ -30,23 +30,37 @@ class HydraChunk:
 
 
 class HydraDBClient:
-    """Synchronous Python client backed by the HydraDB TypeScript SDK."""
+    """Synchronous Python client backed by the HydraDB TypeScript SDK.
+
+    ``database`` (formerly ``tenant_id``) is the hard isolation boundary.
+    ``collection`` (formerly ``sub_tenant_id``) is an optional group inside it;
+    leave it empty to use the database's default collection. The old names are
+    still accepted.
+    """
 
     def __init__(
         self,
         api_key: str,
-        tenant_id: str,
+        tenant_id: str = "",
         sub_tenant_id: str = "",
         base_url: str = DEFAULT_BASE_URL,
         timeout: float = 15.0,
+        *,
+        database: str = "",
+        collection: str = "",
     ) -> None:
         if not api_key:
             raise ValueError("api_key is required")
-        if not tenant_id:
-            raise ValueError("tenant_id is required")
+        if database and tenant_id and database != tenant_id:
+            raise ValueError("pass database or tenant_id, not two different values")
+        if collection and sub_tenant_id and collection != sub_tenant_id:
+            raise ValueError("pass collection or sub_tenant_id, not two different values")
+        database = database or tenant_id
+        if not database:
+            raise ValueError("database (tenant_id) is required")
         self.api_key = api_key
-        self.tenant_id = tenant_id
-        self.sub_tenant_id = sub_tenant_id
+        self.database = self.tenant_id = database
+        self.collection = self.sub_tenant_id = collection or sub_tenant_id
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self._node = shutil.which("node")

@@ -12,7 +12,7 @@ from hydradb_crewai import HydraDBClient, HydraDBStorage
 
 client = HydraDBClient(
     api_key=os.environ["HYDRADB_API_KEY"],
-    tenant_id=os.environ["HYDRADB_DATABASE"],
+    database=os.environ["HYDRADB_DATABASE"],
 )
 
 researcher = Agent(

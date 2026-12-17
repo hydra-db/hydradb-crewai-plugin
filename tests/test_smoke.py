@@ -85,3 +85,27 @@ def test_extract_text_unwraps_envelope_with_trailing_context():
     assert out.startswith("Ship Friday.")
     assert "Extra context:" in out
     assert "document_metadata" not in out
+
+
+def test_database_and_collection_reach_the_v2_api(httpserver):
+    httpserver.expect_request("/query", method="POST").respond_with_json(
+        {"success": True, "data": {"chunks": []}, "error": None}, status=200
+    )
+    client = HydraDBClient(api_key="k", database="db1", collection="team", base_url=httpserver.url_for(""))
+    assert client.query("q") == []
+    request = httpserver.log[0][0]
+    assert request.headers.get("API-Version") == "2"
+    sent = json.dumps(request.get_json())
+    assert "db1" in sent and "team" in sent
+
+
+def test_old_and_new_names_are_aliases():
+    import pytest
+
+    old = HydraDBClient(api_key="k", tenant_id="db1", sub_tenant_id="team")
+    new = HydraDBClient(api_key="k", database="db1", collection="team")
+    assert (old.database, old.collection) == (new.tenant_id, new.sub_tenant_id) == ("db1", "team")
+    with pytest.raises(ValueError):
+        HydraDBClient(api_key="k", tenant_id="a", database="b")
+    with pytest.raises(ValueError):
+        HydraDBClient(api_key="k")
