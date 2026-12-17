@@ -118,8 +118,8 @@ class HydraDBClient:
         """Hybrid recall. ``kind`` is ``"memory"`` or ``"knowledge"``."""
         data = self._call(
             "query",
-            tenantId=self.tenant_id,
-            subTenantId=self.sub_tenant_id,
+            database=self.database,
+            collection=self.collection or None,
             query=query,
             type=kind,
             mode=mode,
@@ -177,8 +177,8 @@ class HydraDBClient:
             return {"deleted_count": 0, "results": []}
         return self._call(
             "delete",
-            tenantId=self.tenant_id,
-            subTenantId=self.sub_tenant_id,
+            database=self.database,
+            collection=self.collection or None,
             ids=ids,
             type=kind,
         )

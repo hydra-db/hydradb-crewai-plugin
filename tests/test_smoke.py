@@ -95,8 +95,20 @@ def test_database_and_collection_reach_the_v2_api(httpserver):
     assert client.query("q") == []
     request = httpserver.log[0][0]
     assert request.headers.get("API-Version") == "2"
-    sent = json.dumps(request.get_json())
-    assert "db1" in sent and "team" in sent
+    body = request.get_json()
+    assert (body.get("database"), body.get("collection")) == ("db1", "team")
+    assert not {"tenant_id", "sub_tenant_id"} & set(body)
+
+
+def test_delete_sends_v2_scope(httpserver):
+    httpserver.expect_request("/context", method="DELETE").respond_with_json(
+        {"success": True, "data": {"deleted_count": 1, "results": []}, "error": None}, status=200
+    )
+    client = HydraDBClient(api_key="k", database="db1", base_url=httpserver.url_for(""))
+    client.delete(["a"])
+    body = httpserver.log[0][0].get_json()
+    assert body.get("database") == "db1"
+    assert not {"tenant_id", "sub_tenant_id"} & set(body)
 
 
 def test_old_and_new_names_are_aliases():
