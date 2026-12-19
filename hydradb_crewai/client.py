@@ -30,23 +30,37 @@ class HydraChunk:
 
 
 class HydraDBClient:
-    """Synchronous Python client backed by the HydraDB TypeScript SDK."""
+    """Synchronous Python client backed by the HydraDB TypeScript SDK.
+
+    ``database`` (formerly ``tenant_id``) is the hard isolation boundary.
+    ``collection`` (formerly ``sub_tenant_id``) is an optional group inside it;
+    leave it empty to use the database's default collection. The old names are
+    still accepted.
+    """
 
     def __init__(
         self,
         api_key: str,
-        tenant_id: str,
+        tenant_id: str = "",
         sub_tenant_id: str = "",
         base_url: str = DEFAULT_BASE_URL,
         timeout: float = 15.0,
+        *,
+        database: str = "",
+        collection: str = "",
     ) -> None:
         if not api_key:
             raise ValueError("api_key is required")
-        if not tenant_id:
-            raise ValueError("tenant_id is required")
+        if database and tenant_id and database != tenant_id:
+            raise ValueError("pass database or tenant_id, not two different values")
+        if collection and sub_tenant_id and collection != sub_tenant_id:
+            raise ValueError("pass collection or sub_tenant_id, not two different values")
+        database = database or tenant_id
+        if not database:
+            raise ValueError("database (tenant_id) is required")
         self.api_key = api_key
-        self.tenant_id = tenant_id
-        self.sub_tenant_id = sub_tenant_id
+        self.database = database
+        self.collection = collection or sub_tenant_id
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self._node = shutil.which("node")
@@ -62,6 +76,24 @@ class HydraDBClient:
                 'Install the HydraDB TypeScript SDK with '
                 f'npm install --prefix "$HOME/.hydradb/python-plugins" --save-exact @hydradb/sdk@{_SDK_VERSION}'
             )
+
+    # Old attribute names, kept for callers of 0.1.x. They read and write
+    # database and collection, so every request uses one scope.
+    @property
+    def tenant_id(self) -> str:
+        return self.database
+
+    @tenant_id.setter
+    def tenant_id(self, value: str) -> None:
+        self.database = value
+
+    @property
+    def sub_tenant_id(self) -> str:
+        return self.collection
+
+    @sub_tenant_id.setter
+    def sub_tenant_id(self, value: str) -> None:
+        self.collection = value
 
     def _call(self, operation: str, **request: Any) -> dict[str, Any]:
         payload = {
@@ -104,8 +136,8 @@ class HydraDBClient:
         """Hybrid recall. ``kind`` is ``"memory"`` or ``"knowledge"``."""
         data = self._call(
             "query",
-            tenantId=self.tenant_id,
-            subTenantId=self.sub_tenant_id,
+            database=self.database,
+            collection=self.collection or None,
             query=query,
             type=kind,
             mode=mode,
@@ -125,8 +157,8 @@ class HydraDBClient:
         """
         return self._call(
             "ingest",
-            database=self.tenant_id,
-            collection=self.sub_tenant_id or None,
+            database=self.database,
+            collection=self.collection or None,
             type="knowledge",
             appKnowledge=json.dumps(list(items)),
         )
@@ -163,8 +195,8 @@ class HydraDBClient:
             return {"deleted_count": 0, "results": []}
         return self._call(
             "delete",
-            tenantId=self.tenant_id,
-            subTenantId=self.sub_tenant_id,
+            database=self.database,
+            collection=self.collection or None,
             ids=ids,
             type=kind,
         )

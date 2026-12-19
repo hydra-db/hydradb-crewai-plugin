@@ -28,7 +28,7 @@ If you import the plugin with an unsupported CrewAI version, you get an
 Use a new virtual environment:
 
 ```bash
-pip install crewai-hydradb
+pip install "crewai-hydradb>=0.2.0"
 ```
 
 `crewai>=1.0,<1.10` is a dependency of this package, so this command also
@@ -62,7 +62,7 @@ from crewai import Crew
 from crewai.memory.external.external_memory import ExternalMemory
 from hydradb_crewai import HydraDBClient, HydraDBStorage
 
-client = HydraDBClient(api_key="sk_live_...", tenant_id="your-database")
+client = HydraDBClient(api_key="sk_live_...", database="your-database")
 
 crew = Crew(
     agents=[...],
@@ -72,7 +72,9 @@ crew = Crew(
 crew.kickoff()
 ```
 
-`tenant_id` is the name of your HydraDB database.
+`database` is the name of your HydraDB database. It was called `tenant_id`
+before 0.2.0, and `collection` was called `sub_tenant_id`. The old names still
+work.
 
 `Crew.kickoff_async()` and `Crew.akickoff()` also recall from HydraDB.
 `HydraDBStorage` has async `asearch` and `asave` methods for CrewAI versions

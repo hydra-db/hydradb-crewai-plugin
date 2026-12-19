@@ -142,7 +142,7 @@ class HydraDBStorage(_BaseStorage):
             tasks=[...],
             external_memory=ExternalMemory(
                 storage=HydraDBStorage(
-                    HydraDBClient(api_key="sk_live_...", tenant_id="your-database")
+                    HydraDBClient(api_key="sk_live_...", database="your-database")
                 )
             ),
         )
