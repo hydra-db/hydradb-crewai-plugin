@@ -1,6 +1,7 @@
 """Offline tests for the HydraDB CrewAI storage (loopback HTTP, no network needed)."""
 
 import json
+from importlib.metadata import version
 
 from hydradb_crewai import HydraDBClient, HydraDBStorage
 
@@ -136,3 +137,17 @@ def test_old_attribute_names_change_the_scope_of_every_request(httpserver):
     for request, _ in httpserver.log:
         body = request.get_json()
         assert (body.get("database"), body.get("collection")) == ("db2", "other")
+
+
+def test_every_request_names_the_plugin_and_its_version(httpserver):
+    httpserver.expect_request("/query", method="POST").respond_with_json(
+        {"success": True, "data": {"chunks": []}, "error": None}, status=200
+    )
+    httpserver.expect_request("/context/ingest", method="POST").respond_with_json(
+        {"success": True, "data": {"success": True, "results": []}, "error": None}, status=200
+    )
+    storage = _storage(httpserver)
+    storage.search("q")
+    storage.save("task output")
+    expected = f"hydradb-crewai-plugin/{version('crewai-hydradb')}"
+    assert [request.headers.get("X-HydraDB-Client") for request, _ in httpserver.log] == [expected, expected]

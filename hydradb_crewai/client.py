@@ -7,11 +7,20 @@ import shutil
 import subprocess
 import uuid
 from dataclasses import dataclass, field
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Iterable
 
 DEFAULT_BASE_URL = "https://api.hydradb.com"
 _SDK_VERSION = "2.1.8"
+
+try:
+    __version__ = version("crewai-hydradb")
+except PackageNotFoundError:  # running from a source tree that is not installed
+    __version__ = "0.0.0+unknown"
+
+# Every request names this plugin, so the API counts it as plugin traffic and not as the SDK's.
+_CLIENT_HEADERS = {"X-HydraDB-Client": f"hydradb-crewai-plugin/{__version__}"}
 
 
 class HydraDBError(RuntimeError):
@@ -101,6 +110,7 @@ class HydraDBClient:
             "token": self.api_key,
             "baseUrl": self.base_url,
             "timeoutInSeconds": self.timeout,
+            "headers": _CLIENT_HEADERS,
             "request": request,
         }
         try:
