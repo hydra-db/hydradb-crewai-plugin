@@ -28,7 +28,7 @@ If you import the plugin with an unsupported CrewAI version, you get an
 Use a new virtual environment:
 
 ```bash
-pip install "crewai-hydradb>=0.2.0"
+pip install "crewai-hydradb>=0.2.1"
 ```
 
 `crewai>=1.0,<1.10` is a dependency of this package, so this command also
