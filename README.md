@@ -40,19 +40,22 @@ stay at their version and can conflict. For this reason, use a new virtual
 environment.
 
 The plugin calls HydraDB through the HydraDB TypeScript SDK. Install Node.js 22
-or later, then install the pinned SDK once per user. The three Python
+or later, then install the SDK once per user. The three Python
 integrations can share this SDK install:
 
 ```bash
-npm install --prefix "$HOME/.hydradb/python-plugins" --save-exact @hydradb/sdk@2.1.8
+npm install --prefix "$HOME/.hydradb/python-plugins" --save-exact @hydradb/sdk@2.1.11
 ```
 
-Version 2.1.8 keeps support for the split-layout `app_knowledge` ingest field.
+The plugin accepts 2.1.11 or a later 2.x version, and 2.1.8. It refuses 2.1.9,
+which drops the `app_knowledge` ingest field.
+Before you move an existing 2.1.8 install to 2.1.11, upgrade every HydraDB
+Python plugin that shares it: older plugin releases start only with 2.1.8.
 The Python client uses Node to run the SDK; it does not download dependencies at runtime.
 
 ## Prerequisites
 
-- Node.js 22 or later, and `@hydradb/sdk@2.1.8` installed as shown above.
+- Node.js 22 or later, and `@hydradb/sdk@2.1.11` installed as shown above.
 - A HydraDB API key and a database ([hydradb.com](https://hydradb.com)).
 
 ## Quick start

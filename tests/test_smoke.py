@@ -3,6 +3,8 @@
 import json
 from importlib.metadata import version
 
+import pytest
+
 from hydradb_crewai import HydraDBClient, HydraDBStorage
 
 
@@ -151,3 +153,14 @@ def test_every_request_names_the_plugin_and_its_version(httpserver):
     storage.save("task output")
     expected = f"hydradb-crewai-plugin/{version('crewai-hydradb')}"
     assert [request.headers.get("X-HydraDB-Client") for request, _ in httpserver.log] == [expected, expected]
+
+
+@pytest.mark.parametrize(
+    ("sdk_version", "supported"),
+    [("2.1.8", True), ("2.1.11", True), ("2.2.0", True), ("2.10.0", True)]
+    + [(v, False) for v in ("2.1.7", "2.1.9", "2.1.10", "3.0.0", "2.2.0-beta.1", None)],
+)
+def test_supported_sdk_versions(sdk_version, supported):
+    from hydradb_crewai.client import _sdk_supported
+
+    assert _sdk_supported(sdk_version) is supported
